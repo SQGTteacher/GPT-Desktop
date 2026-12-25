@@ -10,7 +10,7 @@ App 使用当前会话命名互斥体和事件通知已有窗口。MainWindow �
 
 核对了 [官网](https://www.skylinevpn.io/)、[备用入口](https://www.skyline-backup-1.com/)、[官方仓库](https://github.com/skyline-projext/skylinevpn-cli)、[发布记录](https://github.com/skyline-projext/skylinevpn-cli/releases)。以官方二进制内置帮助为命令依据。README 示例的 me 与本次帮助不同，使用实际执行过的 account。Windows ZIP 内 install.ps1 安装 skyline.exe、core/skyline-core.exe 和版本文件。脚本对旧服务的处理不能证明新版本有同名服务，因此使用 status 返回的 backend 与连接状态，不猜测服务名。未假定存在代理端口或 SDK。未取得再分发许可，不打包 Skyline。
 
-宿主检查版本、--help、connect --help，登录前再确认 login --help 与文件哈希。CLI 进程使用 ArgumentList，UTF-8，隐藏窗口，异步并行排空 stdout 与 stderr，超时只结束本次启动的短命令。登录后的 JSON 契约尚未拿到真实样本。节点映射只对可识别字段生效，未知时提示人工核对。优先非数字 ID，其次唯一名称。默认匹配新加坡 14，支持中英文、SG、SGP、国旗及常见分隔符。无匹配或多匹配停止。自选节点可按指定地区回退，用户显式允许后才用 --best。
+宿主检查版本、--help、connect --help，登录前再确认 login --help 与文件哈希。CLI 进程使用 ArgumentList，UTF-8，隐藏窗口，异步并行排空 stdout 与 stderr，超时只结束本次启动的短命令。登录后的 JSON 契约尚未拿到真实样本。节点映射只对可识别字段生效，未知时提示人工核对。有 nodeid 时用它核对身份，传入唯一的完整节点名称。无 nodeid 时优先非数字 ID，其次唯一名称。默认匹配新加坡 14，支持中英文、SG、SGP、国旗及常见分隔符。无匹配或多匹配停止。自选节点可按指定地区回退，用户显式允许后才用 --best。
 
 宿主在 connect 前复查状态，已有连接直接复用。命令结果与事后状态需同时满足新连接、Smart、CLI 所有者、同节点、有效 since_ms 才能认领。节点、归属、模式或时间改变后放弃。disconnect 前再次读取状态。CLI 没有可验证的原子条件断开契约，外部客户端在最后检查后仍可能改变连接，因此默认关闭退出断开。若 CLI 不提供相应字段，将无法自动认领、重连或断开。官方 logout 可能断开 CLI 连接，宿主只在确认空闲后允许该操作。
 

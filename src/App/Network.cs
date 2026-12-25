@@ -56,13 +56,13 @@ internal sealed class Network(ViewModel view, Browser browser)
             if(s.Up && !lease.Owns(s)) Forget();
             else lease.Observe(s);
             Backend=s.Backend;
-            Phase=s.State;
+            Phase=s.ExternalApp?"external_app":s.State;
             Online=s.Up;
             var state=s.State switch{"connected"=>"已连接","connecting"=>"连接中","disconnecting"=>"断开中",_=>"未连接"};
             view.Light=s.Up?"#13946A":"#C87824";
             browser.Network=s.Up?"已连接":"未连接";
             var owner=s.Up?(lease.Owns(s)?"本机受管":"复用"):"";
-            view.State=$"{state}  {s.Mode}  {s.NodeName}  {owner}   ·   服务 {s.Backend}";
+            view.State=s.ExternalApp?"复用 Skyline 官方客户端连接 · 节点及模式由官方客户端管理":$"{state}  {s.Mode}  {s.NodeName}  {owner}   ·   服务 {s.Backend}";
             view.Account=s.LoggedIn switch{
                 true=>$"已登录   {s.Plan}   {(s.Expiry==""?"":"到期 "+s.Expiry)}",
                 false=>"尚未登录 Skyline",_=>"账号状态未知"};
@@ -85,6 +85,7 @@ internal sealed class Network(ViewModel view, Browser browser)
     }
     static void RequireFree(Snapshot s)
     {
+        if(s.ExternalApp) throw new Problem("请在 Skyline 官方客户端中管理当前连接。");
         if(!s.Free) throw new Problem($"未执行操作。连接状态 {s.State}，后台状态 {s.Backend}，请检查 Skyline 授权与服务。");
     }
     public async Task Connect(Settings settings,CancellationToken ct,bool retry=false)
@@ -99,18 +100,19 @@ internal sealed class Network(ViewModel view, Browser browser)
         var target=retry?Wire.Select(nodes,retryId,retryName,"",false):
             Wire.Select(nodes,settings.NodeId,settings.NodeName,settings.Region,settings.Best);
         before=await Probe(ct);
-        if(before.Up) return;
+        if(before.Up) {view.Message="已复用当前 VPN，保持节点和模式。";return;}
         RequireFree(before);
         view.Message=retry?"正在重连原节点…":"正在建立智能分流连接…";
         Phase="connecting";
-        var data=await current!.Read(ct,"connect",target,"--mode","smart");
+        var expected=target=="--best"?null:nodes.Single(n=>n.Name==target || n.Id==target);
+        var data=await current!.Read(ct,Wire.SmartCommand(target));
         var after=await Probe(ct);
         for(int i=0;i<5 && after.State=="connecting";i++)
         {
             await Task.Delay(1000,ct);
             after=await Probe(ct);
         }
-        if(!after.Up || after.Mode!="smart") throw new Problem("尚未确认 Smart 已连接，请重新检查。");
+        Wire.ConfirmSmart(data,after,expected);
         lease.Claim(before,data,after);
         if(lease.Owns(after))
         {
@@ -122,12 +124,13 @@ internal sealed class Network(ViewModel view, Browser browser)
     public async Task Disconnect(CancellationToken ct)
     {
         var s=await Probe(ct);
+        if(s.ExternalApp) throw new Problem("当前连接属于 Skyline 官方客户端，请在官方客户端中断开。");
         if(!lease.Owns(s)) throw new Problem("不能确认连接仍归本程序管理，已保留。请在原客户端操作。");
         Forget();
         Phase="disconnecting";
-        await current!.Read(ct,"disconnect");
-        await Probe(ct);
-        view.Message="已请求断开受管连接。";
+        var result=await current!.Read(ct,"disconnect");
+        var after=await Probe(ct);
+        view.Message=result.Flag("disconnected")==true && after.Free?"已断开受管连接。":"未确认断开，请检查当前连接。";
     }
     public async Task Login(string user,string password,CancellationToken ct)
     {

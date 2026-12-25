@@ -94,6 +94,7 @@ public record Node(string Id,string Name,string Region,bool Available,string Loa
 public record Snapshot(string State,string Mode,string Owner,string Since,string NodeKey,string NodeName,
                        bool? LoggedIn,string Backend,string Plan,string Expiry)
 {
+    public bool ExternalApp => Owner=="app" && Backend=="in_use_by_app";
     public bool Up => State=="connected";
     public bool Free => State=="disconnected" && Owner is "" or "cli" or "none" or "unknown"
         && Backend!="in_use_by_app";
@@ -109,8 +110,8 @@ public class Lease
     public void Claim(Snapshot before, JsonElement result, Snapshot after)
     {
         Drop();
-        if(before.Free && after.Identifiable && result.Flag("already")==false &&
-           result.Flag("switched")!=true && result.Text("mode")=="smart" &&
+        if(before.Free && after.Identifiable && result.Flag("connected")==true && result.Flag("already")==false &&
+           result.Flag("switched")==false && result.Text("mode")=="smart" &&
            Wire.Key(result.Field("node"))==after.NodeKey) held=after;
     }
     public bool Owns(Snapshot current) { Observe(current); return held!=null; }
@@ -132,7 +133,7 @@ public static class Wire
             throw new Problem("无法识别 Skyline JSON，已停止操作。");
         return root.Field("data").Clone();
     }
-    public static string Key(JsonElement n) => n.Text("id")!="" ? n.Text("id") : n.Text("name")!="" ? n.Text("name") : n.Scalar();
+    public static string Key(JsonElement n) => n.Text("nodeid")!="" ? "nodeid:"+n.Text("nodeid") : n.Text("id")!="" ? n.Text("id") : n.Text("name")!="" ? n.Text("name") : n.Scalar();
     public static Snapshot Status(JsonElement data)
     {
         var c=data.Field("connection"); var a=data.Field("account"); var b=data.Field("backend");
@@ -144,11 +145,13 @@ public static class Wire
         var owner=c.Text("owner");
         var backendOwner=b.Text("owner");
         var backend=b.Text("state").Trim().ToLowerInvariant();
+        // On Windows this status refers to the CLI tunnel only. The desktop app owns a separate session.
+        if(backend=="in_use_by_app" && backendOwner=="app" && owner=="app")
+            return new("connected","","app","","","",a.Flag("logged_in"),backend,a.Text("plan"),a.Text("expires_at"));
         if(state=="disconnected" && (b.Flag("connected")==true ||
             backendOwner is not ("" or "none" or "unknown" or "cli") || backend=="in_use_by_app"))
             throw new Problem("后台仍有其他连接，请在 Skyline 中确认当前会话。");
-        if(state=="connected" && (b.Flag("connected")==false ||
-            backendOwner!="" && backendOwner!=owner || backend=="in_use_by_app"))
+        if(state=="connected" && (b.Flag("connected")!=true || backendOwner!=owner || backend!="ready"))
             owner="";
         return new(state,c.Text("mode"),owner,c.Text("since_ms"),Key(n),
             n.Text("name")!=""?n.Text("name"):n.Scalar(),a.Flag("logged_in"),backend,a.Text("plan"),a.Text("expires_at"));
@@ -157,7 +160,7 @@ public static class Wire
     {
         var items=data.ValueKind==JsonValueKind.Array?data:data.Field("nodes");
         if(items.ValueKind!=JsonValueKind.Array) throw new Problem("无法识别节点列表，请核对 CLI 版本。");
-        return items.EnumerateArray().Select(n=>new Node(n.Text("id"),n.Text("name"),n.Text("country"),
+        return items.EnumerateArray().Select(n=>new Node(n.Text("nodeid")==""?n.Text("id"):Key(n),n.Text("name"),n.Text("country"),
             n.Flag("maintenance")!=true && n.Flag("disabled")!=true && n.Flag("enabled")!=false &&
             n.Flag("available")!=false && n.Text("state") is "" or "available" or "online" or "ready",
             n.Text("users")==""?"":$"用户 {n.Text("users")}",n.Flag("last_used")==true))
@@ -177,19 +180,32 @@ public static class Wire
     {
         bool fixedSingapore=name==DefaultNode || (name!="" && Singapore14(new Node(id,name,region,true,"",false)));
         var matches=nodes.Where(n=>fixedSingapore?Singapore14(n):id!=""?n.Id==id:name!="" && n.Name==name).ToArray();
-        if(fixedSingapore && (matches.Length!=1 || !matches[0].Available))
+        if(fixedSingapore && (matches.Length!=1 || !matches[0].Available || (id.StartsWith("nodeid:") && matches[0].Id!=id)))
             throw new Problem("未找到唯一可用的新加坡 14 号节点。请刷新节点并核对，未自动切换。");
         if(matches.Length>1) throw new Problem("节点标识重复，请重新选择。");
         var node=matches.SingleOrDefault(n=>n.Available);
+        if(node==null && id.StartsWith("nodeid:")) throw new Problem("固定节点不可用，请刷新列表。");
         if(node==null && region!="") node=nodes.FirstOrDefault(n=>n.Region==region && n.Available && n.Last)
                                   ?? nodes.FirstOrDefault(n=>n.Region==region && n.Available);
         if(node==null && id=="" && name=="" && region=="") node=nodes.FirstOrDefault(n=>n.Last && n.Available);
         if(node==null) return best ? "--best" : throw new Problem("没有匹配的可用节点，请手动选择。");
         // 纯数字可能被 CLI 解释为列表序号，优先使用非数字 ID 或唯一名称
-        if(Safe(node.Id) && nodes.Count(n=>n.Id==node.Id)==1) return node.Id;
+        if(!node.Id.StartsWith("nodeid:") && Safe(node.Id) && nodes.Count(n=>n.Id==node.Id)==1) return node.Id;
         if(Safe(node.Name) && nodes.Count(n=>n.Name.Contains(node.Name,StringComparison.OrdinalIgnoreCase))==1)
             return node.Name;
         throw new Problem("无法唯一识别节点，请改选其他节点。");
+    }
+    public static string[] SmartCommand(string target)=>["connect",target,"--mode","smart"];
+    public static void ConfirmSmart(JsonElement result,Snapshot after,Node? expected)
+    {
+        var node=result.Field("node");
+        if(result.Flag("connected")!=true || result.Text("mode")!="smart" ||
+           !after.Up || after.ExternalApp || after.Mode!="smart")
+            throw new Problem("未确认 Smart 已连接，请检查 Skyline 状态。");
+        if(Key(node)=="" || Key(node)!=after.NodeKey ||
+           expected!=null && ((expected.Id!="" && expected.Id!=after.NodeKey) ||
+            expected.Name!=after.NodeName || expected.Name!=node.Text("name")))
+            throw new Problem("连接返回的节点与目标不符，已保留当前连接，请核对节点。");
     }
     static bool Safe(string value) => value.Trim()==value && value.Length>0 && !value.StartsWith('-')
         && !value.All(char.IsDigit) && !value.Any(char.IsControl);

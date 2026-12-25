@@ -6,7 +6,7 @@ public class Contracts
     const string LoggedOut="""{"data":{"account":{"expires_at":null,"logged_in":false,"plan":"standard","seconds_left":null,"username":null,"vip_available":false},"agent":{"running":true},"backend":{"connected":null,"core_version":null,"hints":[],"owner":null,"state":"not_running","version":null},"connection":{"mode":"global","node":null,"owner":null,"since":null,"since_ms":null,"status":"disconnected","traffic":null},"legacy_clients":[]},"ok":true}""";
     static Snapshot Before=>Wire.Status(Wire.Data(LoggedOut));
     static Snapshot After=>Before with{State="connected",Owner="cli",Since="101",NodeKey="alpha",Mode="smart"};
-    static JsonElement Ack=>JsonDocument.Parse("""{"node":{"id":"alpha"},"already":false,"mode":"smart","switched":false}""").RootElement;
+    static JsonElement Ack=>JsonDocument.Parse("""{"connected":true,"node":{"id":"alpha"},"already":false,"mode":"smart","switched":false}""").RootElement;
     [Fact] public void ObservedStatus()
     {
         Assert.True(Before.Free);
