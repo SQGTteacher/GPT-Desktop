@@ -1,5 +1,9 @@
 # GPT Desktop｜Windows x64 预览版
 
+## 0.1.1 更新
+
+修正深浅色文字、下拉列表和按钮对齐。支持「新加坡节点」地区及「新加坡节点14」名称。旧版用户先通过托盘退出，再解压新版到新目录，运行 GPTDesktop.exe。保留原配置和已有 CLI 授权。若已设置开机启动，请在新版重新保存一次设置以更新路径。
+
 供 Windows 10/11 x64 个人触屏设备使用。WPF 负责启动、网络状态、设置、托盘和按窗口切换。网页由系统安装的 Microsoft Edge 正式版显示。默认访问 https://chatgpt.com/ ，无需在应用里填写 ChatGPT 账号。
 
 **验证范围**　已在 Linux 上交叉编译、测试核心逻辑，并用 Linux Edge 载入未登录的 ChatGPT。Windows 实机、触控和 Skyline 登录后的端到端连接仍待验证，详见 TestReport.md。

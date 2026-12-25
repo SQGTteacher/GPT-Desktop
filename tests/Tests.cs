@@ -62,6 +62,7 @@ public class Contracts
     """));
     [Theory]
     [InlineData("新加坡14号","")]
+    [InlineData("新加坡节点14","新加坡节点")]
     [InlineData("Singapore #14","SG")]
     [InlineData("🇸🇬 SG-014","Singapore")]
     [InlineData("SG14","新加坡")]
@@ -74,6 +75,20 @@ public class Contracts
         foreach(var wrong in new[]{one with{Region="JP"},one with{Name="Singapore 140"},one with{Name="London 14"},one with{Available=false}})
             Assert.Throws<Problem>(()=>Wire.Select([wrong],"",settings.NodeName,"",true));
         Assert.Throws<Problem>(()=>Wire.Select([one,one],"",settings.NodeName,"",true));
+    }
+    [Fact] public void SavedChineseTargetCannotDrift()
+    {
+        Node target=new("123","新加坡节点14","新加坡节点",true,"",false);
+        var other=target with{Id="old",Name="新加坡节点15"};
+        Assert.Equal(target.Name,Wire.Select([other,target],"old",target.Name,target.Region,true));
+        Assert.Throws<Problem>(()=>Wire.Select([other],"old",target.Name,target.Region,true));
+        Assert.Throws<Problem>(()=>Wire.Select([other,target with{Available=false}],"123",target.Name,target.Region,true));
+    }
+    [Fact] public void ErrorDetailsAreRedacted()
+    {
+        var failure=Cli.Failure("""{"error":{"code":"NETWORK","message":"secret"}}""",["--json","nodes"]);
+        Assert.Contains("读取节点",failure.Message);
+        Assert.DoesNotContain("secret",failure.Message);
     }
     [Fact] public void SelectionOrder()
     {

@@ -26,6 +26,7 @@ public partial class MainWindow:Window
         InitializeComponent();
         DataContext=vm;
         vpn=new(vm,browser);
+        vpn.NodesLoaded=Fill;
         if(checkOnly)
         {
             Loaded-=Start;
@@ -50,6 +51,7 @@ public partial class MainWindow:Window
     }
     internal void CheckLayout()
     {
+        Fill([]);
         foreach(var theme in new[]{"跟随系统","深色","浅色"})
         {
             Apply(new Settings{Theme=theme});
@@ -57,6 +59,20 @@ public partial class MainWindow:Window
             {
                 Tabs.SelectedIndex=i;
                 UpdateLayout();
+                if(i==0)
+                {
+                    foreach(var box in new[]{Regions,Nodes})
+                    {
+                        box.IsDropDownOpen=true;
+                        box.UpdateLayout();
+                        if(box.Template.FindName("PART_Popup",box) is not System.Windows.Controls.Primitives.Popup {IsOpen:true} popup)
+                            throw new InvalidOperationException();
+                        popup.Child.UpdateLayout();
+                        if(box.ItemContainerGenerator.ContainerFromIndex(0) is not ComboBoxItem row || row.ActualHeight<47)
+                            throw new InvalidOperationException();
+                        box.IsDropDownOpen=false;
+                    }
+                }
                 if(!IsLoaded || Tabs.ActualWidth<100 || Tabs.ActualHeight<100)
                     throw new InvalidOperationException();
             }
@@ -77,11 +93,20 @@ public partial class MainWindow:Window
     void Apply(Settings s)
     {
         saved=browser.Options=s;
-#pragma warning disable WPF0001
-        Application.Current.ThemeMode=s.Theme switch{"浅色"=>ThemeMode.Light,"深色"=>ThemeMode.Dark,_=>ThemeMode.System};
-#pragma warning restore WPF0001
-        Resources[typeof(Button)]=new Style(typeof(Button),(Style)Application.Current.FindResource(typeof(Button)))
-        {Setters={new Setter(MinHeightProperty,s.Large?56d:48d)}};
+        bool dark=s.Theme=="深色" || (s.Theme=="跟随系统" &&
+            Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0);
+        void Color(string key,string light,string night)
+        {
+            var brush=new System.Windows.Media.BrushConverter().ConvertFromString(dark?night:light);
+            Application.Current.Resources[key]=brush;
+        }
+        Color("Surface","#F1F5F8","#161C24");
+        Color("Panel","#FFFFFF","#222B36");
+        Color("Ink","#182432","#F3F6FB");
+        Color("Line","#CBD5E1","#526274");
+        Color("Action","#E9EFF5","#344253");
+        Color("Muted","#475569","#CAD5E3");
+        Application.Current.Resources["ControlHeight"]=s.Large?54d:48d;
     }
     static Settings Copy(Settings s)=>JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(s))!;
     async void Start(object sender,RoutedEventArgs e)
@@ -287,7 +312,9 @@ public partial class MainWindow:Window
         Nodes.ItemsSource=new object[]{"自动选择","固定 · 新加坡 14 号"}.Concat(matches).ToArray();
         Nodes.SelectedIndex=s.NodeName=="" && s.NodeId=="" ? 0 : -1;
         var found=matches.FirstOrDefault(n=>s.NodeId!=""?n.Id==s.NodeId:n.Name==s.NodeName);
-        if(s.NodeId=="" && s.NodeName==Wire.DefaultNode)Nodes.SelectedIndex=1;
+        if(s.NodeName!="" && Wire.Singapore14(new Node(s.NodeId,s.NodeName,s.Region,true,"",false)))
+            found=matches.FirstOrDefault(Wire.Singapore14);
+        if(s.NodeName==Wire.DefaultNode || (found==null && s.NodeName!="" && Wire.Singapore14(new Node(s.NodeId,s.NodeName,s.Region,true,"",false))))Nodes.SelectedIndex=1;
         else if(found!=null)Nodes.SelectedItem=found;
     }
     void RegionChanged(object o,SelectionChangedEventArgs e)

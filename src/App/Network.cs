@@ -4,6 +4,7 @@ namespace GPTDesktop;
 
 internal sealed class Network(ViewModel view, Browser browser)
 {
+    public Action<Node[]>? NodesLoaded;
     readonly Lease lease=new();
     Cli? current;
     string file="";
@@ -34,8 +35,9 @@ internal sealed class Network(ViewModel view, Browser browser)
         var path=await Task.Run(()=>Local.Skyline(s),ct);
         if(current!=null && path==file && timeout==s.Timeout) return;
         if(path!=file) Invalidate();
-        view.Message="正在核验 Skyline CLI 与核心组件…";
+        view.Message="正在检查本地 Skyline 文件…";
         await Task.Run(()=>Local.Verify(path),ct);
+        view.Message="正在读取 CLI 版本和命令帮助…";
         var cli=new Cli(path,s.Timeout);
         Version=(await cli.Read(ct,"version")).Text("version");
         var help=await cli.Run(ct,["--help"]);
@@ -45,6 +47,7 @@ internal sealed class Network(ViewModel view, Browser browser)
         file=path;
         timeout=s.Timeout;
         current=cli;
+        view.Message="正在检查 Skyline 服务状态…";
         view.Version=$"Skyline CLI {Version}  ·  {path}";
     }
     public async Task<Snapshot> Probe(CancellationToken ct)
@@ -84,7 +87,7 @@ internal sealed class Network(ViewModel view, Browser browser)
     }
     static void RequireFree(Snapshot s)
     {
-        if(!s.Free) throw new Problem("连接或后台服务正忙，请检查 Skyline 服务状态后重试。");
+        if(!s.Free) throw new Problem($"未执行操作。连接状态 {s.State}，后台状态 {s.Backend}，请检查 Skyline 授权与服务。");
     }
     public async Task Connect(Settings settings,CancellationToken ct,bool retry=false)
     {
@@ -94,6 +97,7 @@ internal sealed class Network(ViewModel view, Browser browser)
         if(before.LoggedIn!=true) throw new Problem("请在「账号」登录 Skyline 后连接。");
         view.Message="正在读取节点…";
         var nodes=await List(ct);
+        if(!retry) NodesLoaded?.Invoke(nodes);
         var target=retry?Wire.Select(nodes,retryId,retryName,"",false):
             Wire.Select(nodes,settings.NodeId,settings.NodeName,settings.Region,settings.Best);
         before=await Probe(ct);

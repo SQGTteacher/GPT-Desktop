@@ -42,7 +42,7 @@ public sealed class Cli(string path, int timeout)
             return p.ExitCode switch
             {
                 0 => await output,
-                1 when NetworkError(await output) => throw new Problem("Skyline 网络请求失败，请检查网络与证书信任。"),
+                1 => throw Failure(await output,args),
                 2 => throw new Problem("命令不兼容，请核对 CLI 版本。"),
                 3 => throw new Problem("请先在「账号」登录 Skyline。"),
                 4 => throw new Problem("VPN 组件不可用，请检查安装与系统授权。"),
@@ -61,14 +61,27 @@ public sealed class Cli(string path, int timeout)
         }
     }
 
-    static bool NetworkError(string raw)
+    public static Problem Failure(string raw,string[] args)
     {
+        string code="";
         try
         {
             using var doc=JsonDocument.Parse(raw);
-            return doc.RootElement.Field("error").Text("code")=="NETWORK";
+            code=doc.RootElement.Field("error").Text("code");
         }
-        catch(JsonException) {return false;}
+        catch(JsonException) {}
+        string action=args.FirstOrDefault(x=>x!="--json") switch {
+            "nodes"=>"读取节点","status"=>"查询状态","connect"=>"连接节点","login"=>"登录",
+            "account"=>"查询套餐","disconnect"=>"断开连接",_=>"执行命令"};
+        string reason=code switch {
+            "NETWORK"=>"网络请求失败，请检查网络",
+            "NODE_NOT_FOUND"=>"找不到节点，请刷新列表",
+            "NODE_AMBIGUOUS"=>"节点名称不唯一，请重新选择",
+            "BACKEND_UNAVAILABLE"=>"后台组件不可用，请检查授权",
+            "LOGIN_REQUIRED"=>"请重新登录",
+            _=>"请检查 Skyline 服务、系统授权及账号状态"
+        };
+        return new Problem($"{action}失败。{reason}（CLI 退出码 1）。");
     }
     public async Task<JsonElement> Read(CancellationToken token, params string[] args) =>
         Wire.Data(await Run(token,["--json",..args]));
@@ -148,7 +161,7 @@ public static class Wire
     public static bool Singapore14(Node n)
     {
         const RegexOptions opts=RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-        const string region=@"(?:新加坡|新嘉坡|Singapore|SGP?|🇸🇬)";
+        const string region=@"(?:新加坡(?: *节点)?|新嘉坡|Singapore|SGP?|🇸🇬)";
         string name=n.Name.Normalize(NormalizationForm.FormKC).Trim();
         if(n.Region!="" && !Regex.IsMatch(n.Region.Trim(),"^"+region+"$",opts))return false;
         var prefix=Regex.IsMatch(n.Region.Trim(),"^"+region+"$",opts)?"*":"+";
@@ -156,7 +169,7 @@ public static class Wire
     }
     public static string Select(Node[] nodes,string id,string name,string region,bool best)
     {
-        bool fixedSingapore=id=="" && name==DefaultNode;
+        bool fixedSingapore=name==DefaultNode || (name!="" && Singapore14(new Node(id,name,region,true,"",false)));
         var matches=nodes.Where(n=>fixedSingapore?Singapore14(n):id!=""?n.Id==id:name!="" && n.Name==name).ToArray();
         if(fixedSingapore && (matches.Length!=1 || !matches[0].Available))
             throw new Problem("未找到唯一可用的新加坡 14 号节点。请刷新节点并核对，未自动切换。");
