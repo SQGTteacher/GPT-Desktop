@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <TargetFramework>net10.0-windows</TargetFramework>
+  <UseWPF>true</UseWPF>
+  <UseWindowsForms>true</UseWindowsForms>
+  <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  <Nullable>enable</Nullable>
+  <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  <AssemblyName>GPTDesktop</AssemblyName>
+  <ApplicationManifest>app.manifest</ApplicationManifest>
+  <!-- WPF owns DPI awareness. WinForms is used only for NotifyIcon and Screen. -->
+  <NoWarn>$(NoWarn);WFO0003</NoWarn>
+ </PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Core/GPTDesktop.Core.csproj"/></ItemGroup>
+</Project>

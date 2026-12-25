@@ -1,0 +1,177 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using System.Text;
+using System.Text.Json;
+
+namespace GPTDesktop;
+
+public sealed class Problem(string message) : Exception(message);
+
+public sealed class Cli(string path, int timeout)
+{
+    public static ProcessStartInfo Invocation(string file, params string[] args)
+    {
+        var utf8 = new UTF8Encoding(false);
+        var p = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardInputEncoding = utf8, StandardOutputEncoding = utf8, StandardErrorEncoding = utf8,
+            WorkingDirectory = Path.GetDirectoryName(file)!
+        };
+        p.Environment["SKYLINE_CLI_NO_REPORT"] = "1";
+        foreach (var a in args) p.ArgumentList.Add(a);
+        return p;
+    }
+
+    public async Task<string> Run(CancellationToken token, string[] args, string? secret = null)
+    {
+        token.ThrowIfCancellationRequested();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(timeout));
+        var ct = limit.Token;
+        using var p = Process.Start(Invocation(path, args)) ?? throw new Problem("无法启动 Skyline。");
+        try
+        {
+            var output = p.StandardOutput.ReadToEndAsync(ct);
+            var error = p.StandardError.ReadToEndAsync(ct);
+            if (secret != null)
+                await p.StandardInput.WriteLineAsync(secret.AsMemory(),ct);
+            p.StandardInput.Close();
+            await Task.WhenAll(output,error,p.WaitForExitAsync(ct)).WaitAsync(ct);
+            return p.ExitCode switch
+            {
+                0 => await output,
+                1 when NetworkError(await output) => throw new Problem("Skyline 网络请求失败，请检查网络与证书信任。"),
+                2 => throw new Problem("命令不兼容，请核对 CLI 版本。"),
+                3 => throw new Problem("请先在「账号」登录 Skyline。"),
+                4 => throw new Problem("VPN 组件不可用，请检查安装与系统授权。"),
+                5 => throw new Problem("Skyline 操作已取消。"),
+                6 => throw new Problem("官方桌面端正在管理连接，已保留原会话。"),
+                _ => throw new Problem("Skyline 命令失败，请检查网络、账号、套餐及剩余流量。")
+            };
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new Problem("Skyline 响应超时，请重新检查连接状态。");
+        }
+        finally
+        {
+            try { if (!p.HasExited) p.Kill(false); } catch (Exception) { /* 仅回收本次命令 */ }
+        }
+    }
+
+    static bool NetworkError(string raw)
+    {
+        try
+        {
+            using var doc=JsonDocument.Parse(raw);
+            return doc.RootElement.Field("error").Text("code")=="NETWORK";
+        }
+        catch(JsonException) {return false;}
+    }
+    public async Task<JsonElement> Read(CancellationToken token, params string[] args) =>
+        Wire.Data(await Run(token,["--json",..args]));
+}
+
+public record Node(string Id,string Name,string Region,bool Available,string Load,bool Last)
+{
+    public override string ToString() => $"{Region}  {Name}  {(Available ? Load : "不可用")}{(Last ? " · 上次" : "")}";
+}
+public record Snapshot(string State,string Mode,string Owner,string Since,string NodeKey,string NodeName,
+                       bool? LoggedIn,string Backend,string Plan,string Expiry)
+{
+    public bool Up => State=="connected";
+    public bool Free => State=="disconnected" && Owner=="" && Backend is "ready" or "not_running" or "needs_elevation" or "running" or "available" or "ok";
+    public bool Identifiable => Up && Owner=="cli" && Mode=="smart" && Since!="" && Since!="0" && NodeKey!="";
+}
+public class Lease
+{
+    private Snapshot? held;
+    public void Observe(Snapshot s)
+    {
+        if(!s.Identifiable || held?.Since!=s.Since || held.NodeKey!=s.NodeKey) Drop();
+    }
+    public void Claim(Snapshot before, JsonElement result, Snapshot after)
+    {
+        Drop();
+        if(before.Free && after.Identifiable && result.Flag("already")==false &&
+           result.Flag("switched")!=true && result.Text("mode")=="smart" &&
+           Wire.Key(result.Field("node"))==after.NodeKey) held=after;
+    }
+    public bool Owns(Snapshot current) { Observe(current); return held!=null; }
+    public void Drop() => held=null;
+}
+public static class Wire
+{
+    public static JsonElement Field(this JsonElement e,string key) =>
+        e.ValueKind==JsonValueKind.Object && e.TryGetProperty(key,out var v) ? v : default;
+    public static string Scalar(this JsonElement e) => e.ValueKind is JsonValueKind.String or JsonValueKind.Number ? e.ToString() : "";
+    public static string Text(this JsonElement e,string key) => e.Field(key).Scalar();
+    public static bool? Flag(this JsonElement e,string key) => e.Field(key).ValueKind switch
+    {JsonValueKind.True=>true,JsonValueKind.False=>false,_=>null};
+    public static JsonElement Data(string raw)
+    {
+        using var doc=JsonDocument.Parse(raw);
+        var root=doc.RootElement;
+        if(root.Flag("ok")!=true || root.Field("data").ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+            throw new Problem("无法识别 Skyline JSON，已停止操作。");
+        return root.Field("data").Clone();
+    }
+    public static string Key(JsonElement n) => n.Text("id")!="" ? n.Text("id") : n.Text("name")!="" ? n.Text("name") : n.Scalar();
+    public static Snapshot Status(JsonElement data)
+    {
+        var c=data.Field("connection"); var a=data.Field("account"); var b=data.Field("backend");
+        var n=c.Field("node");
+        var state=c.Text("status");
+        if(state is not ("connected" or "disconnected" or "connecting" or "disconnecting")
+           || c.Field("owner").ValueKind is not (JsonValueKind.String or JsonValueKind.Null)
+           || (b.Flag("connected")==true && state!="connected")
+           || (b.Flag("connected")==false && state=="connected")
+           || (b.Text("owner")!="" && b.Text("owner")!=c.Text("owner"))
+           || (state=="disconnected" && b.Field("owner").ValueKind!=JsonValueKind.Null))
+            throw new Problem("连接或所有权状态不明确，已暂停更改。");
+        return new(state,c.Text("mode"),c.Text("owner"),c.Text("since_ms"),Key(n),
+            n.Text("name")!=""?n.Text("name"):n.Scalar(),a.Flag("logged_in"),b.Text("state"),a.Text("plan"),a.Text("expires_at"));
+    }
+    public static Node[] Nodes(JsonElement data)
+    {
+        var items=data.ValueKind==JsonValueKind.Array?data:data.Field("nodes");
+        if(items.ValueKind!=JsonValueKind.Array) throw new Problem("无法识别节点列表，请核对 CLI 版本。");
+        return items.EnumerateArray().Select(n=>new Node(n.Text("id"),n.Text("name"),n.Text("country"),
+            n.Flag("maintenance")!=true && n.Flag("disabled")!=true && n.Flag("enabled")!=false &&
+            n.Flag("available")!=false && n.Text("state") is "" or "available" or "online" or "ready",
+            n.Text("users")==""?"":$"用户 {n.Text("users")}",n.Flag("last_used")==true))
+            .Where(n=>n.Name!="").OrderBy(n=>n.Region).ToArray();
+    }
+    public const string DefaultNode="新加坡 14";
+    public static bool Singapore14(Node n)
+    {
+        const RegexOptions opts=RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        const string region=@"(?:新加坡|新嘉坡|Singapore|SGP?|🇸🇬)";
+        string name=n.Name.Normalize(NormalizationForm.FormKC).Trim();
+        if(n.Region!="" && !Regex.IsMatch(n.Region.Trim(),"^"+region+"$",opts))return false;
+        var prefix=Regex.IsMatch(n.Region.Trim(),"^"+region+"$",opts)?"*":"+";
+        return Regex.IsMatch(name,@"^(?:"+region+@"[ #_.·-]*)"+prefix+@"0*14(?: *号)?$",opts);
+    }
+    public static string Select(Node[] nodes,string id,string name,string region,bool best)
+    {
+        bool fixedSingapore=id=="" && name==DefaultNode;
+        var matches=nodes.Where(n=>fixedSingapore?Singapore14(n):id!=""?n.Id==id:name!="" && n.Name==name).ToArray();
+        if(fixedSingapore && (matches.Length!=1 || !matches[0].Available))
+            throw new Problem("未找到唯一可用的新加坡 14 号节点。请刷新节点并核对，未自动切换。");
+        if(matches.Length>1) throw new Problem("节点标识重复，请重新选择。");
+        var node=matches.SingleOrDefault(n=>n.Available);
+        if(node==null && region!="") node=nodes.FirstOrDefault(n=>n.Region==region && n.Available && n.Last)
+                                  ?? nodes.FirstOrDefault(n=>n.Region==region && n.Available);
+        if(node==null && id=="" && name=="" && region=="") node=nodes.FirstOrDefault(n=>n.Last && n.Available);
+        if(node==null) return best ? "--best" : throw new Problem("没有匹配的可用节点，请手动选择。");
+        // 纯数字可能被 CLI 解释为列表序号，优先使用非数字 ID 或唯一名称
+        if(Safe(node.Id) && nodes.Count(n=>n.Id==node.Id)==1) return node.Id;
+        if(Safe(node.Name) && nodes.Count(n=>n.Name.Contains(node.Name,StringComparison.OrdinalIgnoreCase))==1)
+            return node.Name;
+        throw new Problem("无法唯一识别节点，请改选其他节点。");
+    }
+    static bool Safe(string value) => value.Trim()==value && value.Length>0 && !value.StartsWith('-')
+        && !value.All(char.IsDigit) && !value.Any(char.IsControl);
+}

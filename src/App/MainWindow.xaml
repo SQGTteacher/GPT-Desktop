@@ -1,0 +1,117 @@
+<Window x:Class="GPTDesktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="GPT Desktop" Width="780" Height="740"
+ MinWidth="540" MinHeight="480" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="16"
+ WindowStartupLocation="CenterScreen" Loaded="Start" Closing="ClosingHost">
+ <DockPanel Margin="24,16,24,18">
+  <StackPanel DockPanel.Dock="Top">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Content="取消操作" Click="Cancel" IsEnabled="{Binding Busy}"/>
+    <TextBlock FontSize="27" FontWeight="SemiBold" VerticalAlignment="Center" Text="GPT Desktop"/>
+   </DockPanel>
+   <DockPanel Margin="0,10,0,4">
+    <Ellipse Width="11" Height="11" Fill="{Binding Light}" Margin="0,0,10,0"/>
+    <TextBlock FontSize="17" TextWrapping="Wrap" Text="{Binding Message}"/>
+   </DockPanel>
+   <TextBlock Text="{Binding State}" TextWrapping="Wrap" Opacity=".8" Margin="21,0,0,14"/>
+  </StackPanel>
+  <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+   <Button Content="打开 ChatGPT" Click="OpenPage" IsEnabled="{Binding Ready}" Background="#006B72" Foreground="White"/>
+   <Button Content="保存设置" Click="Save" IsEnabled="{Binding Ready}"/>
+   <Button Content="收起到托盘" Click="HidePanel"/>
+   <Button Content="退出" Click="Exit"/>
+  </WrapPanel>
+  <TabControl x:Name="Tabs">
+   <TabItem Header="网络">
+    <ScrollViewer PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="12,4,18,12">
+      <TextBlock Text="{Binding Version}" Style="{StaticResource Label}"/>
+      <DockPanel><Button DockPanel.Dock="Right" Content="选择 CLI" Click="PickCli"/>
+       <TextBox Text="{Binding Edit.CliPath}" ToolTip="留空时自动检测 skyline.exe"/></DockPanel>
+      <WrapPanel IsEnabled="{Binding Ready}">
+       <Button Content="检查环境" Click="Check"/><Button Content="连接 Smart" Click="Connect"/>
+       <Button Content="断开受管连接" Click="Disconnect"/><Button Content="刷新节点" Click="Refresh"/>
+      </WrapPanel>
+      <TextBlock Text="默认地区与固定节点" Style="{StaticResource Label}"/>
+      <DockPanel>
+       <ComboBox x:Name="Regions" Width="155" SelectionChanged="RegionChanged" Margin="0,0,8,0"/>
+       <ComboBox x:Name="Nodes" SelectionChanged="NodeChanged" HorizontalContentAlignment="Stretch"/>
+      </DockPanel>
+      <TextBlock Text="{Binding Preference}" Margin="0,8" TextWrapping="Wrap"/>
+      <CheckBox Content="启动时自动连接" IsChecked="{Binding Edit.AutoConnect}"/>
+      <CheckBox Content="允许在无匹配节点时自动优选（可能跨地区）" IsChecked="{Binding Edit.Best}"/>
+      <CheckBox Content="本程序连接中断后尝试原节点" IsChecked="{Binding Edit.Reconnect}"/>
+      <CheckBox Content="退出时断开能确认归属的连接" IsChecked="{Binding Edit.DisconnectOnExit}"/>
+      <WrapPanel>
+       <TextBlock Text="重试次数 0–5   " VerticalAlignment="Center"/><TextBox Width="64" Text="{Binding Edit.Retries}"/>
+       <TextBlock Text="    超时 10–120 秒   " VerticalAlignment="Center"/><TextBox Width="78" Text="{Binding Edit.Timeout}"/>
+      </WrapPanel>
+      <TextBlock Text="优先复用已有 VPN。更换节点请先断开受管连接，再选择节点并连接。断线仅暂停宿主打开页面，Edge 仍可能直连。" Style="{StaticResource Label}"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+   <TabItem Header="账号">
+    <ScrollViewer PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="14">
+      <TextBlock Text="Skyline 账号" FontSize="21" FontWeight="SemiBold"/>
+      <TextBlock Text="{Binding Account}" Style="{StaticResource Label}"/>
+      <TextBlock Text="邮箱或用户名" Style="{StaticResource Label}"/><TextBox x:Name="Username"/>
+      <TextBlock Text="密码" Style="{StaticResource Label}"/><PasswordBox x:Name="Password" MinHeight="48" VerticalContentAlignment="Center"/>
+      <WrapPanel IsEnabled="{Binding Ready}"><Button Content="登录" Click="Login"/><Button Content="查询套餐" Click="Details"/><Button Content="退出登录" Click="Logout"/></WrapPanel>
+      <TextBlock Style="{StaticResource Label}" Text="密码仅通过标准输入传递给已核验的官方 CLI。ChatGPT 登录请在 Edge 网页中完成。"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+   <TabItem Header="常规">
+    <ScrollViewer PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="14">
+      <TextBlock Text="显示语言   简体中文" Style="{StaticResource Label}"/>
+      <TextBlock Text="外观" Style="{StaticResource Label}"/>
+      <ComboBox SelectedValuePath="Content" SelectedValue="{Binding Edit.Theme}">
+       <ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/>
+      </ComboBox>
+      <CheckBox Content="登录 Windows 后启动" IsChecked="{Binding Edit.AutoStart}"/>
+      <CheckBox Content="启动时最大化 Edge" IsChecked="{Binding Edit.Maximize}"/>
+      <CheckBox Content="关闭设置窗口时最小化到托盘" IsChecked="{Binding Edit.ToTray}"/>
+      <CheckBox Content="记录本地错误类型（保留 7 天）" IsChecked="{Binding Edit.LogErrors}"/>
+      <TextBlock Text="程序始终单实例运行。再次启动可返回当前窗口。主题仅应用于宿主。" Style="{StaticResource Label}"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+   <TabItem Header="浏览器">
+    <ScrollViewer PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="14">
+      <TextBlock Text="{Binding EdgeVersion}" Style="{StaticResource Label}"/>
+      <DockPanel><Button DockPanel.Dock="Right" Content="选择 Edge" Click="PickEdge"/>
+       <TextBox Text="{Binding Edit.EdgePath}" ToolTip="留空时自动检测 msedge.exe"/></DockPanel>
+      <TextBlock Text="ChatGPT 主页" Style="{StaticResource Label}"/>
+      <TextBox Text="{Binding Edit.Homepage}"/>
+      <CheckBox Content="启动时打开 ChatGPT" IsChecked="{Binding Edit.AutoOpen}"/>
+      <CheckBox Content="只有一个窗口时隐藏标签栏" IsChecked="{Binding Edit.HideSingle}"/>
+      <TextBlock Text="主标签固定。外链和授权交给 Edge。宿主按窗口切换，窗口内的标签请用 Edge 自带的标签栏管理。" Style="{StaticResource Label}"/>
+      <TextBlock Text="{Binding Profile}" Style="{StaticResource Label}"/>
+      <TextBlock Text="使用 Edge 菜单调整缩放、下载位置和全屏。按 F11 退出全屏。触摸键盘、双指缩放与中文输入由 Windows 和 Edge 处理。" Style="{StaticResource Label}"/>
+      <TextBlock Text="触控标签栏高度（52–64 DIP）" Style="{StaticResource Label}"/>
+      <Slider Minimum="52" Maximum="64" TickFrequency="2" IsSnapToTickEnabled="True" Value="{Binding Edit.Height}" Height="48"/>
+      <CheckBox Content="加大设置按钮触摸区域" IsChecked="{Binding Edit.Large}"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+   <TabItem Header="维护">
+    <ScrollViewer PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="14">
+      <TextBlock Text="官方安装与修复" Style="{StaticResource Label}"/>
+      <WrapPanel><Button Content="Skyline 发布页" Click="Install"/><Button Content="Edge 官网" Click="EdgeSite"/></WrapPanel>
+      <TextBlock Text="本机数据" Style="{StaticResource Label}"/>
+      <WrapPanel>
+       <Button Content="打开配置目录" Click="ConfigFolder"/><Button Content="打开日志目录" Click="LogsFolder"/>
+       <Button Content="导出脱敏诊断" Click="Export"/>
+      </WrapPanel>
+      <Button Content="恢复默认设置" Click="Reset" IsEnabled="{Binding Ready}"/>
+      <TextBlock Text="重置设置会保留浏览器登录。清理站点数据请使用专用 Edge 的内置确认界面。" Style="{StaticResource Label}"/>
+      <Button Content="打开专用 Edge 清理界面…" Click="ClearData" IsEnabled="{Binding Ready}"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+  </TabControl>
+ </DockPanel>
+</Window>
