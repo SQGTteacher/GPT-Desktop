@@ -31,6 +31,23 @@ public class Contracts
     [InlineData("""{"ok":true,"data":{"connection":{"status":"disconnected","owner":null},"backend":{"owner":"app"}}}""")]
     [InlineData("""{"ok":true,"data":{"connection":{"status":"disconnected","owner":null},"backend":{"owner":null,"connected":true}}}""")]
     public void UnknownDoesNotConnect(string input)=>Assert.Throws<Problem>(()=>Wire.Status(Wire.Data(input)));
+    [Theory]
+    [InlineData("""{"connection":{"status":"disconnected"}}""")]
+    [InlineData("""{"connection":{"status":"disconnected","owner":"cli"},"backend":{"owner":"cli","connected":false,"state":"idle"}}""")]
+    [InlineData("""{"connection":{"status":"Disconnected"},"backend":{"owner":""}}""")]
+    public void OptionalOwnerDoesNotBlockIdle(string json)
+    {
+        using var doc=JsonDocument.Parse(json);
+        Assert.True(Wire.Status(doc.RootElement).Free);
+    }
+    [Fact] public void MixedOwnershipCanBeReadButNeverClaimed()
+    {
+        using var doc=JsonDocument.Parse("""{"connection":{"status":"connected","owner":"cli","since_ms":123,"mode":"smart","node":"alpha"},"backend":{"owner":"app"}}""");
+        var state=Wire.Status(doc.RootElement);
+        Assert.True(state.Up);
+        Assert.False(state.Identifiable);
+        Assert.False(state.Free);
+    }
     [Fact] public void NoClaimOfExistingOrAmbiguous()
     {
         var lease=new Lease();

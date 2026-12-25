@@ -35,8 +35,6 @@ internal sealed class Network(ViewModel view, Browser browser)
         var path=await Task.Run(()=>Local.Skyline(s),ct);
         if(current!=null && path==file && timeout==s.Timeout) return;
         if(path!=file) Invalidate();
-        view.Message="正在检查本地 Skyline 文件…";
-        await Task.Run(()=>Local.Verify(path),ct);
         view.Message="正在读取 CLI 版本和命令帮助…";
         var cli=new Cli(path,s.Timeout);
         Version=(await cli.Read(ct,"version")).Text("version");
@@ -94,7 +92,7 @@ internal sealed class Network(ViewModel view, Browser browser)
         var before=await Probe(ct);
         if(before.Up) {view.Message="已复用当前 VPN，保持节点和模式。";return;}
         RequireFree(before);
-        if(before.LoggedIn!=true) throw new Problem("请在「账号」登录 Skyline 后连接。");
+        if(before.LoggedIn==false) throw new Problem("请在「账号」登录 Skyline 后连接。");
         view.Message="正在读取节点…";
         var nodes=await List(ct);
         if(!retry) NodesLoaded?.Invoke(nodes);

@@ -95,7 +95,8 @@ public record Snapshot(string State,string Mode,string Owner,string Since,string
                        bool? LoggedIn,string Backend,string Plan,string Expiry)
 {
     public bool Up => State=="connected";
-    public bool Free => State=="disconnected" && Owner=="" && Backend is "ready" or "not_running" or "needs_elevation" or "running" or "available" or "ok";
+    public bool Free => State=="disconnected" && Owner is "" or "cli" or "none" or "unknown"
+        && Backend!="in_use_by_app";
     public bool Identifiable => Up && Owner=="cli" && Mode=="smart" && Since!="" && Since!="0" && NodeKey!="";
 }
 public class Lease
@@ -136,16 +137,21 @@ public static class Wire
     {
         var c=data.Field("connection"); var a=data.Field("account"); var b=data.Field("backend");
         var n=c.Field("node");
-        var state=c.Text("status");
-        if(state is not ("connected" or "disconnected" or "connecting" or "disconnecting")
-           || c.Field("owner").ValueKind is not (JsonValueKind.String or JsonValueKind.Null)
-           || (b.Flag("connected")==true && state!="connected")
-           || (b.Flag("connected")==false && state=="connected")
-           || (b.Text("owner")!="" && b.Text("owner")!=c.Text("owner"))
-           || (state=="disconnected" && b.Field("owner").ValueKind!=JsonValueKind.Null))
-            throw new Problem("连接或所有权状态不明确，已暂停更改。");
-        return new(state,c.Text("mode"),c.Text("owner"),c.Text("since_ms"),Key(n),
-            n.Text("name")!=""?n.Text("name"):n.Scalar(),a.Flag("logged_in"),b.Text("state"),a.Text("plan"),a.Text("expires_at"));
+        var state=c.Text("status").Trim().ToLowerInvariant();
+        if(state is not ("connected" or "disconnected" or "connecting" or "disconnecting"))
+            throw new Problem("无法识别 connection.status，请检查 skyline --json status。");
+        // Connection status drives display. Only a positively identified session can be released.
+        var owner=c.Text("owner");
+        var backendOwner=b.Text("owner");
+        var backend=b.Text("state").Trim().ToLowerInvariant();
+        if(state=="disconnected" && (b.Flag("connected")==true ||
+            backendOwner is not ("" or "none" or "unknown" or "cli") || backend=="in_use_by_app"))
+            throw new Problem("后台仍有其他连接，请在 Skyline 中确认当前会话。");
+        if(state=="connected" && (b.Flag("connected")==false ||
+            backendOwner!="" && backendOwner!=owner || backend=="in_use_by_app"))
+            owner="";
+        return new(state,c.Text("mode"),owner,c.Text("since_ms"),Key(n),
+            n.Text("name")!=""?n.Text("name"):n.Scalar(),a.Flag("logged_in"),backend,a.Text("plan"),a.Text("expires_at"));
     }
     public static Node[] Nodes(JsonElement data)
     {
