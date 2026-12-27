@@ -1,37 +1,42 @@
-# GPT Desktop｜Windows x64 预览版
+# GPT Desktop
 
-## 0.1.3 更新
+面向 Windows 触摸大屏的非官方 ChatGPT 桌面客户端。使用系统 Microsoft Edge 打开 [ChatGPT 官方网页](https://chatgpt.com/)，通过 Skyline CLI 管理连接，提供大尺寸触控按钮、深浅色主题和系统托盘。
 
-当 Skyline 官方客户端占用连接时，直接复用，节点与模式由官方客户端控制。需要程序建立新加坡节点14 的 Smart 连接时，请先在官方客户端自行断开。程序通过完整名称连接，并比对节点列表、连接回执及状态中的 nodeid。已有 CLI 会话不会被自动认领。
+**Windows x64** · **C# / WPF / .NET 10** · [开发预览版](https://github.com/SQGTteacher/GPT-Desktop/releases/tag/0.1.0) · [反馈问题](https://github.com/SQGTteacher/GPT-Desktop/issues)
 
-## 0.1.2 更新
+## 下载
 
-启动和连接不再核对固定哈希，请确认使用可信的官方安装路径。仅在宿主提交密码时核对官方 v3.1.5 文件。状态读取允许缺少 owner，断开仍要求确认归属。
+当前应用版本为 **0.1.3**，对应 GitHub 发布标签 **0.1.0**。[发布说明与 SHA-256 校验值](https://github.com/SQGTteacher/GPT-Desktop/releases/tag/0.1.0)
 
-## 0.1.1 更新
+| Windows 10 / 11 x64 | 大小 | 使用方式 |
+| --- | ---: | --- |
+| [下载安装程序 EXE](https://raw.githubusercontent.com/SQGTteacher/GPT-Desktop/0e8f5b446f00798f0125a798f3c431f58f4e8da7/downloads/GPTDesktop-0.1.3-Setup-x64.exe) | 49.6 MiB | 为当前用户安装，创建桌面和开始菜单快捷方式 |
+| [下载免安装包 ZIP](https://raw.githubusercontent.com/SQGTteacher/GPT-Desktop/0e8f5b446f00798f0125a798f3c431f58f4e8da7/downloads/GPTDesktop-0.1.3-Windows-x64.zip) | 70.5 MiB | 完整解压后运行 `GPTDesktop.exe` |
 
-修正深浅色文字、下拉列表和按钮对齐。支持「新加坡节点」地区及「新加坡节点14」名称。旧版用户先通过托盘退出，再解压新版到新目录，运行 GPTDesktop.exe。保留原配置和已有 CLI 授权。若已设置开机启动，请在新版重新保存一次设置以更新路径。
+两个版本都包含 .NET 10 运行时。请另外安装 [Microsoft Edge](https://www.microsoft.com/edge/download) 和 [Skyline CLI 3.1.5 x64](https://github.com/skyline-projext/skylinevpn-cli/releases/tag/v3.1.5)，并准备可用的 Skyline 账号。
 
-供 Windows 10/11 x64 个人触屏设备使用。WPF 负责启动、网络状态、设置、托盘和按窗口切换。网页由系统安装的 Microsoft Edge 正式版显示。默认访问 https://chatgpt.com/ ，无需在应用里填写 ChatGPT 账号。
-
-**验证范围**　已在 Linux 上交叉编译、测试核心逻辑，并用 Linux Edge 载入未登录的 ChatGPT。Windows 实机、触控和 Skyline 登录后的端到端连接仍待验证，详见 TestReport.md。
+> 安装程序未签名。Windows 用户已反馈 0.1.3 应用可用，安装和卸载流程仍待实机验证。请核对文件来源和校验值，保留 Windows 安全保护。
 
 ## 首次使用
 
-1. 解压 GPTDesktop-Windows-x64.zip 到可长期保留的本地文件夹。自包含版附带 .NET 10 运行时。精简的 Framework 版需先安装 [Windows Desktop Runtime 10 x64](https://dotnet.microsoft.com/download/dotnet/10.0)。两个版本都不含 Edge、VPN 软件和账号。
-2. 确认机器已安装 [Microsoft Edge](https://www.microsoft.com/edge/download)。从 [Skyline 官方 v3.1.5 发布页](https://github.com/skyline-projext/skylinevpn-cli/releases/tag/v3.1.5) 获取 Windows amd64 ZIP 和 SHA256SUMS.txt。用 PowerShell 的 Get-FileHash 校验 ZIP，匹配后解压并按官方说明运行 install.cmd。只在系统需要时批准安装。不要单独复制 skyline.exe。
-3. 双击解压目录里的 GPTDesktop.exe，以普通用户运行。Windows 可能提示文件未经代码签名。请核对来源，不要禁用系统保护。检测不到 CLI 时，在「网络」选择官方安装目录下的 skyline.exe。留空会依次查 Program Files 和 PATH。点击「保存设置」。
-4. 若已连接，程序优先保留现有 VPN 的模式和地区。若未登录，到「账号」输入 Skyline 用户名或邮箱和密码，点击「登录」。登录授权由 CLI 自行管理。本包不含测试账号或预置授权。
-5. 在「网络」点「刷新节点」，核对「固定 · 新加坡 14 号」。点「连接 Smart」，确认节点与模式后点「打开 ChatGPT」。后续默认启动会尝试连接并打开网页。CLI 可能请求 Windows UAC 授权。宿主不自动提权。
-6. 找不到唯一可用的新加坡 14 号时，程序会停止自动连接。请在列表核对真实名称，手动选定并保存。数字 14 指节点名称中的编号，不能直接当作列表序号。默认禁止跨区优选。已有连接不被覆盖，即使它使用其他国家或 global 模式。
+1. 按 Skyline 官方说明校验并安装完整的 Windows CLI 包。请勿单独复制 `skyline.exe`。如已安装，请检查「网络」页检测到的程序路径。
+2. 运行 GPT Desktop。若 Skyline 尚未登录，在「账号」页完成登录。ChatGPT 的登录和验证均在 Edge 内进行，无需 OpenAI API 密钥。
+3. 在「网络」页刷新节点，核对目标后点击「连接 Smart」，再点击「打开 ChatGPT」。后续启动默认自动连接并打开网页。
+4. 双击托盘图标返回主窗口，右键打开设置或退出。升级前请先从托盘退出旧版。
 
-校验命令在下载目录执行
+## VPN 和节点选择
 
-```powershell
-Get-FileHash .\skyline-windows-cli-amd64-release-20261214-050254.zip -Algorithm SHA256
-```
+- 当 Skyline 官方客户端已连接时，直接复用，保留当前节点与模式。
+- 新建 Smart 连接时，按完整名称选择新加坡节点14，并用 `nodeid` 核对实际连接。找不到唯一可用的目标时停止。
+- 仅在能确认由本程序建立且归属未改变时允许断开。退出默认保留 VPN。
 
-本次核验 ZIP 的 SHA-256 为 `b6ce7a84aa7789b55f23cdf642855835258af4e1169fb0454e0085c05a27c565`。宿主传递登录密码前核对解压后的 CLI 与核心哈希，当前限这个构建。更换版本需重新核验官方发布物、帮助和 JSON，再更新 src/App/ViewModel.cs 中的 Local.Verify 并重建。
+若要从官方客户端切换到本程序的固定节点，请先自行断开官方客户端连接。Smart 分流也可能影响其他应用的流量。
+
+## 使用边界
+
+本项目由个人独立开发，与 OpenAI、Microsoft 和 Skyline 无官方隶属关系。请遵守当地法规和相关服务条款。公开提交问题时，请移除账号、令牌、服务器地址和个人路径，不要上传浏览器配置目录或未经脱敏的 CLI 输出。
+
+[架构说明](docs/Architecture.md) · [测试记录与待验收项目](docs/TestReport.md)
 
 ## 窗口和网络
 
