@@ -3,6 +3,14 @@ using System.Text.Json;
 
 public class WindowsCli
 {
+    [Theory]
+    [InlineData(true,false,true)]
+    [InlineData(true,true,true)]
+    [InlineData(false,false,false)]
+    [InlineData(false,true,true)]
+    public void ClosePolicy(bool main,bool preference,bool expected)=>
+        Assert.Equal(expected,WindowPolicy.DisconnectOnExit(main,preference));
+
     [Fact]
     public void AppIsReusedEvenWithIdleCli()
     {

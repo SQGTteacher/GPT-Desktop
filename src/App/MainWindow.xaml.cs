@@ -13,7 +13,7 @@ public partial class MainWindow:Window
     readonly ViewModel vm=new();
     readonly Network vpn;
     readonly DispatcherTimer tick=new(){Interval=TimeSpan.FromMilliseconds(300)};
-    readonly Forms.NotifyIcon tray=new(){Text="GPT Desktop",Icon=System.Drawing.SystemIcons.Application};
+    readonly Forms.NotifyIcon tray=new(){Text="GPT Desktop",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)};
     Settings saved=new();
     Node[] list=[];
     CancellationTokenSource? command;
@@ -35,10 +35,7 @@ public partial class MainWindow:Window
             return;
         }
         browser.SettingsRequested=ShowPanel;
-        browser.Closed=()=>{
-            vm.Message="ChatGPT 窗口已关闭。可重新打开，或退出程序。";
-            if(!saved.ToTray) ShowPanel();
-        };
+        browser.Closed=()=>QuitCore(true);
         tray.DoubleClick+=(_,_)=>BringBack();
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("返回 ChatGPT",null,(_,_)=>BringBack());
@@ -170,7 +167,7 @@ public partial class MainWindow:Window
         if(exiting) return;
         try {browser.Tick();}
         catch(Exception ex){if(saved.LogErrors) Local.Log(ex);tick.Interval=TimeSpan.FromSeconds(3);}
-        if(command!=null || !vpn.Initialized || Environment.TickCount64<next) return;
+        if(exiting || command!=null || !vpn.Initialized || Environment.TickCount64<next) return;
         next=Environment.TickCount64+20000;
         await Work(async ct=>{
             bool was=vpn.Online;
@@ -393,7 +390,8 @@ public partial class MainWindow:Window
         e.Cancel=true;
         if(saved.ToTray) Hide();else Dispatcher.BeginInvoke(Quit);
     }
-    async void Quit()
+    void Quit()=>QuitCore(false);
+    async void QuitCore(bool mainClosed)
     {
         if(exiting)return;
         exiting=true;
@@ -411,7 +409,7 @@ public partial class MainWindow:Window
                 vm.Message="Edge 仍有窗口，请处理网页的关闭确认后重试。";
                 return;
             }
-            if(saved.DisconnectOnExit && vpn.Initialized)
+            if(WindowPolicy.DisconnectOnExit(mainClosed,saved.DisconnectOnExit) && vpn.Initialized)
             {
                 using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 await vpn.Disconnect(deadline.Token);

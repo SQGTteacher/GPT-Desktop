@@ -1,5 +1,5 @@
 <Window x:Class="GPTDesktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="GPT Desktop  0.1.3" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" UseLayoutRounding="True" Width="780" Height="740"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="GPT Desktop  0.1.4" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" UseLayoutRounding="True" Width="780" Height="740"
  MinWidth="580" MinHeight="480" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="16"
  WindowStartupLocation="CenterScreen" Loaded="Start" Closing="ClosingHost">
  <DockPanel Margin="24,16,24,18">
@@ -40,12 +40,12 @@
       <CheckBox Content="启动时自动连接" IsChecked="{Binding Edit.AutoConnect}"/>
       <CheckBox Content="允许在无匹配节点时自动优选（可能跨地区）" IsChecked="{Binding Edit.Best}"/>
       <CheckBox Content="本程序连接中断后尝试原节点" IsChecked="{Binding Edit.Reconnect}"/>
-      <CheckBox Content="退出时断开能确认归属的连接" IsChecked="{Binding Edit.DisconnectOnExit}"/>
+      <CheckBox Content="从托盘或设置退出时也断开受管连接" IsChecked="{Binding Edit.DisconnectOnExit}"/>
       <WrapPanel>
        <TextBlock Text="重试次数 0–5   " VerticalAlignment="Center"/><TextBox Width="64" Text="{Binding Edit.Retries}"/>
        <TextBlock Text="    超时 10–120 秒   " VerticalAlignment="Center"/><TextBox Width="78" Text="{Binding Edit.Timeout}"/>
       </WrapPanel>
-      <TextBlock Text="优先复用已有 VPN。更换节点请先断开受管连接，再选择节点并连接。断线仅暂停宿主打开页面，Edge 仍可能直连。" Style="{StaticResource Label}"/>
+      <TextBlock Text="关闭 ChatGPT 主窗口将退出并断开受管连接。已有 VPN 仅复用。更换节点请先断开受管连接，再选择节点并连接。断线仅暂停宿主打开页面，Edge 仍可能直连。" Style="{StaticResource Label}"/>
      </StackPanel>
     </ScrollViewer>
    </TabItem>

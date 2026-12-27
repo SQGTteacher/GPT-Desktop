@@ -88,6 +88,7 @@ public class Storage(string directory)
 }
 public static class WindowPolicy
 {
+    public static bool DisconnectOnExit(bool mainClosed,bool manualPreference)=>mainClosed || manualPreference;
     public static bool Candidate(int pid,int launched,string windowClass,bool owned,bool visible,bool tool) =>
         pid==launched && launched>0 && visible && !owned && !tool && windowClass=="Chrome_WidgetWin_1";
     public static bool ShowStrip(int count,bool hideSingle)=>count>1 || count==1 && !hideSingle;

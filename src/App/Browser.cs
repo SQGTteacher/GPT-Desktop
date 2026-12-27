@@ -146,7 +146,9 @@ internal sealed class Browser : IDisposable
     {
         if(process==null || main==0) return;
         if(++ticks%4==0) Scan();
-        if(main!=0 && !Valid(main))
+        // Hidden, minimized and temporarily re-owned windows still have a live HWND.
+        Win.GetWindowThreadProcessId(main,out int currentPid);
+        if(process.HasExited || currentPid!=process.Id)
         {
             windows.Remove(main);
             main=0;

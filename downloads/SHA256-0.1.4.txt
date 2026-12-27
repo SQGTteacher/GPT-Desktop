@@ -1,0 +1,2 @@
+c3beb10f8d1e160329ab2258a739800e180ff53843e1ba3dadb992f98858d077  downloads/GPTDesktop-0.1.4-Setup-x64.exe
+222f45cdf27224628eed772b04bcc2e8c9ab2dfdb7ad0f4010f5b3505bf9ee80  downloads/GPTDesktop-0.1.4-Windows-x64.zip
